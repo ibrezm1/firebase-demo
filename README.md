@@ -20,6 +20,9 @@ Required variables:
 
 ## Firebase Console Prerequisites
 
+- [Firebase Project Overview](https://console.firebase.google.com/project/star-demo-bf844/overview)
+- [Firestore `user_permissions` Collection](https://console.firebase.google.com/project/star-demo-bf844/firestore/databases/-default-/data/~2Fuser_permissions?view=panel-view&query=1%7CLIM%7C3%2F100&scopeType=collection&scopeName=%2Fdemo_items)
+
 1. **Authentication → Sign-in method**: Enable **Google**.
 2. **Authentication → Settings → Authorized domains**: Ensure `localhost` (for local testing) and `ibrezm1.github.io` (for production) are listed.
 3. **Firestore Database**: Create a Firestore database and apply rules from `firestore.rules`.
@@ -44,3 +47,8 @@ With `.env.local` present locally:
 npm run deploy
 ```
 Then in **Settings → Pages**, set **Source** to **Deploy from a branch** → `gh-pages` / `/ (root)`.
+
+
+
+
+
