@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
   addDoc,
@@ -12,7 +12,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, googleProvider } from './firebase';
 
-const COLLECTION_NAME = 'demo_items';
+const PERMISSIONS_COLLECTION = 'user_permissions';
 
 function formatTimestamp(ts) {
   if (!ts) return 'pending...';
@@ -22,10 +22,20 @@ function formatTimestamp(ts) {
   return String(ts);
 }
 
+function normalizeCollectionList(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item) => typeof item === 'string' && item.trim() !== '');
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
+
+  const [permissions, setPermissions] = useState(null);
+  const [permissionsLoading, setPermissionsLoading] = useState(false);
+  const [permissionsError, setPermissionsError] = useState(null);
+  const [selectedCollection, setSelectedCollection] = useState('');
 
   const [itemText, setItemText] = useState('');
   const [items, setItems] = useState([]);
@@ -44,6 +54,10 @@ export default function App() {
       if (currentUser) {
         addLog('info', `Signed in as ${currentUser.email} (${currentUser.uid})`);
       } else {
+        setPermissions(null);
+        setPermissionsError(null);
+        setSelectedCollection('');
+        setItems([]);
         addLog('info', 'Auth state: signed out');
       }
     });
@@ -51,12 +65,79 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!user) {
+    if (!user?.email) {
+      setPermissions(null);
+      setPermissionsLoading(false);
+      return undefined;
+    }
+
+    const emailKey = user.email.toLowerCase();
+    setPermissionsLoading(true);
+    setPermissionsError(null);
+
+    const permRef = doc(db, PERMISSIONS_COLLECTION, emailKey);
+    const unsubscribe = onSnapshot(
+      permRef,
+      (snap) => {
+        setPermissionsLoading(false);
+        if (!snap.exists()) {
+          setPermissions(null);
+          addLog('error', `No document found in "${PERMISSIONS_COLLECTION}/${emailKey}"`);
+          return;
+        }
+        const data = snap.data();
+        const readList = normalizeCollectionList(data.read);
+        const writeList = normalizeCollectionList(data.write);
+        setPermissions({
+          username: data.username || emailKey,
+          read: readList,
+          write: writeList,
+        });
+        addLog(
+          'success',
+          `Loaded permissions for ${data.username || emailKey} (read: ${readList.length}, write: ${writeList.length})`
+        );
+      },
+      (error) => {
+        setPermissionsLoading(false);
+        setPermissions(null);
+        setPermissionsError(error.message);
+        addLog('error', `Permissions check failed (${error.code || 'unknown'}): ${error.message}`);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user]);
+
+  const availableCollections = useMemo(() => {
+    if (!permissions) return [];
+    return Array.from(new Set([...permissions.read, ...permissions.write]));
+  }, [permissions]);
+
+  useEffect(() => {
+    if (availableCollections.length === 0) {
+      setSelectedCollection('');
+      return;
+    }
+    if (!availableCollections.includes(selectedCollection)) {
+      setSelectedCollection(availableCollections[0]);
+    }
+  }, [availableCollections, selectedCollection]);
+
+  const canReadSelected = Boolean(
+    selectedCollection && permissions?.read.includes(selectedCollection)
+  );
+  const canWriteSelected = Boolean(
+    selectedCollection && permissions?.write.includes(selectedCollection)
+  );
+
+  useEffect(() => {
+    if (!user || !selectedCollection || !canReadSelected) {
       setItems([]);
       return undefined;
     }
 
-    const q = query(collection(db, COLLECTION_NAME), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, selectedCollection), orderBy('createdAt', 'desc'));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
@@ -65,7 +146,7 @@ export default function App() {
           ...d.data(),
         }));
         setItems(nextItems);
-        addLog('info', `Firestore synced ${nextItems.length} item(s) from "${COLLECTION_NAME}"`);
+        addLog('info', `Firestore synced ${nextItems.length} item(s) from "${selectedCollection}"`);
       },
       (error) => {
         addLog('error', `Firestore listener error (${error.code || 'unknown'}): ${error.message}`);
@@ -73,7 +154,7 @@ export default function App() {
     );
 
     return () => unsubscribe();
-  }, [user]);
+  }, [user, selectedCollection, canReadSelected]);
 
   const handleSignIn = async () => {
     setAuthBusy(true);
@@ -102,18 +183,18 @@ export default function App() {
   const handleAddItem = async (e) => {
     e.preventDefault();
     const trimmed = itemText.trim();
-    if (!trimmed || !user) return;
+    if (!trimmed || !user || !selectedCollection || !canWriteSelected) return;
 
     setDbBusy(true);
     try {
-      const docRef = await addDoc(collection(db, COLLECTION_NAME), {
+      const docRef = await addDoc(collection(db, selectedCollection), {
         text: trimmed,
         uid: user.uid,
-        authorName: user.displayName || user.email || 'Anonymous',
+        authorName: permissions?.username || user.email || 'Anonymous',
         createdAt: serverTimestamp(),
       });
       setItemText('');
-      addLog('success', `Added Firestore doc ${docRef.id}`);
+      addLog('success', `Added doc ${docRef.id} to "${selectedCollection}"`);
     } catch (error) {
       addLog('error', `Firestore write failed (${error.code || 'unknown'}): ${error.message}`);
     } finally {
@@ -122,9 +203,10 @@ export default function App() {
   };
 
   const handleDeleteItem = async (id) => {
+    if (!selectedCollection || !canWriteSelected) return;
     try {
-      await deleteDoc(doc(db, COLLECTION_NAME, id));
-      addLog('info', `Deleted Firestore doc ${id}`);
+      await deleteDoc(doc(db, selectedCollection, id));
+      addLog('info', `Deleted doc ${id} from "${selectedCollection}"`);
     } catch (error) {
       addLog('error', `Firestore delete failed (${error.code || 'unknown'}): ${error.message}`);
     }
@@ -161,7 +243,7 @@ export default function App() {
           </div>
         ) : (
           <div className="auth-prompt">
-            <p className="muted">Sign in with Google to test Firebase Authentication and unlock Firestore reads/writes.</p>
+            <p className="muted">Sign in with Google to load your permissions and access Firestore.</p>
             <button type="button" className="btn btn-primary" onClick={handleSignIn} disabled={authBusy}>
               {authBusy ? 'Opening popup...' : 'Sign in with Google'}
             </button>
@@ -170,26 +252,72 @@ export default function App() {
       </section>
 
       <section className="card">
-        <h2>2. Cloud Firestore Test ({COLLECTION_NAME})</h2>
+        <h2>2. Cloud Firestore Access {selectedCollection ? `(${selectedCollection})` : ''}</h2>
         {!user ? (
-          <p className="muted">Sign in above to read and write documents in Firestore.</p>
+          <p className="muted">Sign in above to check your Firestore permissions.</p>
+        ) : permissionsLoading ? (
+          <p className="muted">Loading permissions from <code>{PERMISSIONS_COLLECTION}</code>...</p>
+        ) : permissionsError ? (
+          <div className="banner banner-error">
+            Unable to load permissions: {permissionsError}
+          </div>
+        ) : availableCollections.length === 0 ? (
+          <div className="banner banner-error">
+            <strong>Access Denied:</strong> <code>{user.email}</code> has no read or write collections configured in <code>{PERMISSIONS_COLLECTION}</code>.
+          </div>
         ) : (
           <>
-            <form className="item-form" onSubmit={handleAddItem}>
-              <input
-                type="text"
-                placeholder="Write a test note to save in Firestore..."
-                value={itemText}
-                onChange={(e) => setItemText(e.target.value)}
-                disabled={dbBusy}
-              />
-              <button type="submit" className="btn btn-primary" disabled={dbBusy || !itemText.trim()}>
-                {dbBusy ? 'Saving...' : 'Add Item'}
-              </button>
-            </form>
+            <div className="collection-bar">
+              <label htmlFor="collection-select" className="collection-label">
+                Collection:
+              </label>
+              <select
+                id="collection-select"
+                className="collection-select"
+                value={selectedCollection}
+                onChange={(e) => setSelectedCollection(e.target.value)}
+              >
+                {availableCollections.map((colName) => (
+                  <option key={colName} value={colName}>
+                    {colName}
+                  </option>
+                ))}
+              </select>
+              <div className="perm-badges">
+                <span className={`badge ${canReadSelected ? 'badge-allow' : 'badge-deny'}`}>
+                  Read: {canReadSelected ? 'Allowed' : 'Denied'}
+                </span>
+                <span className={`badge ${canWriteSelected ? 'badge-allow' : 'badge-deny'}`}>
+                  Write: {canWriteSelected ? 'Allowed' : 'Denied'}
+                </span>
+              </div>
+            </div>
 
-            {items.length === 0 ? (
-              <p className="muted">No items yet. Add one above to test Firestore.</p>
+            {canWriteSelected ? (
+              <form className="item-form" onSubmit={handleAddItem}>
+                <input
+                  type="text"
+                  placeholder={`Write a test note to save in "${selectedCollection}"...`}
+                  value={itemText}
+                  onChange={(e) => setItemText(e.target.value)}
+                  disabled={dbBusy}
+                />
+                <button type="submit" className="btn btn-primary" disabled={dbBusy || !itemText.trim()}>
+                  {dbBusy ? 'Saving...' : 'Add Item'}
+                </button>
+              </form>
+            ) : (
+              <p className="banner banner-warn">
+                Read-only access: <code>{permissions?.username}</code> does not have write permission for <code>{selectedCollection}</code>.
+              </p>
+            )}
+
+            {!canReadSelected ? (
+              <p className="muted">
+                Read access is disabled for <code>{selectedCollection}</code> (write-only).
+              </p>
+            ) : items.length === 0 ? (
+              <p className="muted">No items yet in <code>{selectedCollection}</code>.</p>
             ) : (
               <ul className="item-list">
                 {items.map((item) => (
@@ -200,13 +328,15 @@ export default function App() {
                         by {item.authorName || item.uid} · {formatTimestamp(item.createdAt)}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      onClick={() => handleDeleteItem(item.id)}
-                    >
-                      Delete
-                    </button>
+                    {canWriteSelected && (
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={() => handleDeleteItem(item.id)}
+                      >
+                        Delete
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
