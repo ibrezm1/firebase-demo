@@ -299,3 +299,142 @@ body {
   border: 1px solid #854d0e;
   color: #fde68a;
 }
+
+.gh-repo-line {
+  margin-bottom: 0.85rem;
+}
+
+.gh-create-form,
+.comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+}
+
+.gh-create-form input,
+.gh-create-form textarea,
+.comment-form textarea {
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid #475569;
+  background: #0f172a;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.92rem;
+  resize: vertical;
+}
+
+.gh-create-form button,
+.comment-form button {
+  align-self: flex-start;
+}
+
+.tab-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.tab-btn {
+  background: #0f172a;
+  color: #94a3b8;
+  border: 1px solid #334155;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.84rem;
+}
+
+.tab-active {
+  background: #1d4ed8;
+  color: #ffffff;
+  border-color: #3b82f6;
+}
+
+.issue-row {
+  cursor: pointer;
+}
+
+.issue-row:hover {
+  border-color: #475569;
+}
+
+.issue-selected {
+  border-color: #3b82f6;
+}
+
+.badge-pending {
+  background: #422006;
+  color: #fde68a;
+}
+
+.issue-detail {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #334155;
+}
+
+.issue-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.issue-detail-header a {
+  color: #60a5fa;
+  text-decoration: none;
+}
+
+.issue-detail-header a:hover {
+  text-decoration: underline;
+}
+
+.btn-approve {
+  background: #15803d;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.btn-approve:hover:not(:disabled) {
+  background: #166534;
+}
+
+.issue-body {
+  margin: 0 0 1rem;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.comments-section h3 {
+  margin: 0 0 0.6rem;
+  font-size: 0.95rem;
+}
+
+.comment-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.comment-item {
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  background: #0f172a;
+  border: 1px solid #334155;
+}
+
+.comment-body {
+  margin-top: 0.25rem;
+  white-space: pre-wrap;
+  font-size: 0.9rem;
+}

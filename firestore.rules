@@ -8,11 +8,20 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    match /user_secrets/{email} {
+      allow get: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == email
+        && exists(/databases/$(database)/documents/user_permissions/$(request.auth.token.email));
+      allow list, write: if false;
+    }
+
     function hasCollectionAccess(collectionName, fieldName) {
       let permPath = /databases/$(database)/documents/user_permissions/$(request.auth.token.email);
       return request.auth != null
         && request.auth.token.email_verified == true
         && collectionName != 'user_permissions'
+        && collectionName != 'user_secrets'
         && exists(permPath)
         && collectionName in get(permPath).data.get(fieldName, []);
     }
